@@ -1,0 +1,360 @@
+<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Розстав чергу</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&family=Rubik+Mono+One&display=swap">
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #ECEFEA; --surface: #FFFFFF; --ink: #1B2A2A; --muted: #56655F; --line: #CBD5CE;
+    --accent: #0B5CAD; --accent-ink: #FFFFFF; --accent-soft: #D9E8F7;
+    --ok: #1B7A4B; --ok-soft: #DCF1E5; --bad: #B83225; --bad-soft: #F9E1DD;
+    --c-red: #D6453D; --c-blue: #2F6FCB; --c-yellow: #E6B01E; --c-green: #2E9A5B;
+    --kiosk: #3F5A57; --pants: #34495A; --win: rgba(255,255,255,0.88); --ground: #56655F; --tile: #A9B8B0;
+    --font-display: 'Rubik Mono One', 'Rubik', system-ui, sans-serif;
+    --font-ui: 'Rubik', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #101A19; --surface: #182523; --ink: #E8F0EC; --muted: #A0B3AB; --line: #2B3E3A;
+      --accent: #6DB2F2; --accent-ink: #0A1A25; --accent-soft: #1E3A52;
+      --ok: #5FD08F; --ok-soft: #17382A; --bad: #FF8D7E; --bad-soft: #43211D;
+      --kiosk: #6A8C87; --pants: #6F8CA3; --ground: #86998F; --tile: #3A504A;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 400 16px/1.5 var(--font-ui);
+    padding-block: max(20px, env(safe-area-inset-top, 0px)) max(32px, env(safe-area-inset-bottom, 0px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .app { max-width: 44rem; margin: 0 auto; display: grid; gap: 20px; }
+  .app > *, #game > * { min-width: 0; }
+  .top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 { margin: 0; font: 400 clamp(1.1rem, 5vw, 1.6rem)/1.2 var(--font-display); text-wrap: balance; }
+  .score { margin: 0; font-weight: 500; color: var(--muted); }
+  .score b { color: var(--ink); font-weight: 600; }
+  #game { display: grid; gap: 16px; }
+  .prog { display: grid; gap: 8px; }
+  .count { margin: 0; font-size: 0.85rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+  .ties { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+  .tie { height: 8px; border-radius: 2px; background: var(--line); }
+  .tie.cur { background: var(--accent); } .tie.ok { background: var(--ok); } .tie.bad { background: var(--bad); }
+
+  .instr { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; }
+  .instr h2 { margin: 0 0 6px; font-size: 0.85rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+  .instr ul { margin: 0; padding-left: 1.2em; font-size: clamp(1.15rem, 4vw, 1.5rem); font-weight: 500; line-height: 1.5; }
+  .instr b { color: var(--accent); font-weight: 700; }
+  .instr p { margin: 6px 0 0; font-size: 0.9rem; color: var(--muted); }
+
+  .stage { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 12px 12px; }
+  .queue { display: grid; grid-template-columns: 1.8fr repeat(4, 1fr); gap: 6px; align-items: end; }
+  .cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .cap { min-height: 1.35em; font-size: 0.8rem; line-height: 1.35; text-align: center; color: var(--muted); overflow-wrap: anywhere; }
+  .kiosk svg { display: block; width: 100%; height: auto; }
+  .slot {
+    appearance: none; display: block; width: 100%; aspect-ratio: 60/100; padding: 0; margin: 0;
+    border: 2px dashed var(--line); border-radius: 10px; background: none; color: inherit; font: inherit;
+    cursor: pointer; position: relative;
+  }
+  .slot.can { border-color: var(--accent); background: var(--accent-soft); }
+  .slot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  .slot:focus-visible, .pp:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  .slot.right { border: 3px solid var(--ok); background: var(--ok-soft); }
+  .slot.wrong { border: 3px solid var(--bad); background: var(--bad-soft); }
+  .slot:disabled { cursor: default; }
+  .ground {
+    height: 8px; margin-top: -2px;
+    background:
+      linear-gradient(var(--ground), var(--ground)) top / 100% 3px no-repeat,
+      repeating-linear-gradient(90deg, var(--tile) 0 28px, transparent 28px 32px) bottom / 100% 4px no-repeat;
+  }
+  .hint { margin: 12px 0 0; text-align: center; font-size: 0.85rem; color: var(--muted); }
+
+  .pool { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; min-height: 8rem; }
+  .pc { display: flex; flex-direction: column; gap: 2px; align-items: center; }
+  .pp {
+    appearance: none; width: 100%; max-width: 5.5rem; padding: 4px; margin: 0; border: 2px solid var(--line);
+    border-radius: 12px; background: var(--surface); cursor: pointer; color: inherit;
+  }
+  .pp svg { display: block; width: 100%; height: auto; }
+  .pp.sel { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 4px var(--accent-soft); }
+  .pp:hover:not(:disabled) { border-color: var(--accent); }
+  .pname { font-weight: 600; font-size: 0.95rem; }
+  .pc.gone { visibility: hidden; }
+
+  .sh-red { fill: var(--c-red); } .sh-blue { fill: var(--c-blue); } .sh-yellow { fill: var(--c-yellow); } .sh-green { fill: var(--c-green); }
+  .pants { fill: var(--pants); } .shoe { fill: var(--ink); }
+  .mouth { fill: none; stroke: #7A3E2A; stroke-width: 1.6; stroke-linecap: round; }
+  .eye { fill: #1D1A1A; }
+  .awning { fill: var(--c-red); } .stripe { fill: var(--win); } .kiosk-body { fill: var(--kiosk); }
+  .counter { fill: var(--c-yellow); } .win { fill: var(--win); } .scoop { fill: var(--c-red); } .cone { fill: var(--c-yellow); }
+
+  .foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; min-height: 50px; }
+  .fb { margin: 0; flex: 1 1 14rem; font-weight: 500; font-size: 1.05rem; }
+  .fb.ok { color: var(--ok); } .fb.bad { color: var(--bad); }
+  .btns { display: flex; gap: 10px; flex-wrap: wrap; }
+  .next {
+    appearance: none; border: 0; border-radius: 12px; padding: 13px 26px; background: var(--accent);
+    color: var(--accent-ink); font: 600 1rem var(--font-ui); cursor: pointer;
+  }
+  .next:disabled { opacity: 0.45; cursor: default; }
+  .next.alt { background: var(--surface); color: var(--ink); border: 2px solid var(--line); }
+  .next:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+  #result { outline: none; }
+  .res { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 24px 20px; display: grid; gap: 16px; justify-items: start; }
+  .res .eyebrow { margin: 0; font-size: 0.85rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+  .res .big { margin: 0; font: 400 clamp(2.2rem, 10vw, 3.4rem)/1.1 var(--font-display); }
+  .res .msg { margin: 0; font-size: 1.1rem; max-width: 34rem; }
+
+  @media (max-width: 480px) { .queue { gap: 4px; } .stage { padding: 12px 8px 10px; } .cap { font-size: 0.68rem; } }
+</style>
+</head><body>
+<main class="app">
+  <header class="top">
+    <h1>Розстав чергу</h1>
+    <p class="score" id="score"></p>
+  </header>
+
+  <section id="game">
+    <div class="prog">
+      <p class="count" id="count"></p>
+      <div class="ties" id="ties"></div>
+    </div>
+
+    <div class="instr">
+      <h2>Інструкція</h2>
+      <ul id="instr"></ul>
+      <p>Останнього хлопчика визнач сам: він залишився без підказки.</p>
+    </div>
+
+    <div class="stage">
+      <div class="queue" id="queue"></div>
+      <div class="ground"></div>
+      <p class="hint">Натисни на хлопчика внизу, потім на місце в черзі. Рахуємо зліва направо, від кіоска.</p>
+    </div>
+
+    <div class="pool" id="pool"></div>
+
+    <div class="foot">
+      <p class="fb" id="fb" role="status" aria-live="polite"></p>
+      <div class="btns">
+        <button type="button" class="next alt" id="reset" hidden>Почати спочатку</button>
+        <button type="button" class="next" id="check" disabled>Перевірити</button>
+        <button type="button" class="next" id="next" hidden>Далі</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="result" tabindex="-1" hidden></section>
+</main>
+
+<script>
+(function () {
+  var WORDS = ['перший', 'другий', 'третій', 'останній'];
+  var PEOPLE = [
+    { n: 'Тарас', shirt: 'red', hair: '#3A2A1E', skin: '#E6B48C' },
+    { n: 'Олег', shirt: 'blue', hair: '#D8A93B', skin: '#F1C9A5' },
+    { n: 'Василь', shirt: 'yellow', hair: '#1D1A1A', skin: '#C98F64' },
+    { n: 'Назар', shirt: 'green', hair: '#7A4A2A', skin: '#EDBF98' }
+  ];
+  var TOTAL = 6;
+  var $ = function (id) { return document.getElementById(id); };
+  var elScore = $('score'), elCount = $('count'), elTies = $('ties'), elInstr = $('instr');
+  var elQueue = $('queue'), elPool = $('pool'), elFb = $('fb');
+  var elCheck = $('check'), elNext = $('next'), elReset = $('reset');
+  var elGame = $('game'), elResult = $('result');
+  var st = null;
+
+  function shuffle(a) {
+    a = a.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  // answer[pos] = person index; clues: 3 of 4 positions, shown in random order
+  function makeRound() {
+    var answer = shuffle([0, 1, 2, 3]);
+    var hidden = Math.floor(Math.random() * 4);
+    var pos = shuffle([0, 1, 2, 3].filter(function (p) { return p !== hidden; }));
+    var clues = pos.map(function (p) {
+      var name = PEOPLE[answer[p]].n, w = WORDS[p];
+      var first = Math.random() < 0.35;
+      return first ? '<b>' + capFirst(w) + '</b> — ' + name : '<b>' + name + '</b> — ' + w;
+    });
+    return { answer: answer, clues: clues };
+  }
+  function capFirst(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+  function personSvg(p) {
+    return '<svg viewBox="0 0 60 100" aria-hidden="true" focusable="false">' +
+      '<rect class="pants" x="19" y="62" width="9" height="31" rx="3"/>' +
+      '<rect class="pants" x="32" y="62" width="9" height="31" rx="3"/>' +
+      '<rect class="shoe" x="13" y="90" width="16" height="7" rx="3.5"/>' +
+      '<rect class="shoe" x="27" y="90" width="16" height="7" rx="3.5"/>' +
+      '<rect class="sh-' + p.shirt + '" x="9" y="34" width="8" height="26" rx="4"/>' +
+      '<rect class="sh-' + p.shirt + '" x="43" y="34" width="8" height="26" rx="4"/>' +
+      '<circle cx="13" cy="62" r="4" style="fill:' + p.skin + '"/>' +
+      '<circle cx="47" cy="62" r="4" style="fill:' + p.skin + '"/>' +
+      '<rect class="sh-' + p.shirt + '" x="14" y="30" width="32" height="36" rx="11"/>' +
+      '<rect x="26" y="26" width="8" height="8" rx="2" style="fill:' + p.skin + '"/>' +
+      '<circle cx="30" cy="17" r="12" style="fill:' + p.skin + '"/>' +
+      '<path d="M18 16 A12 12 0 0 1 42 16 Q36 9 30 11 Q24 9 18 16 Z" style="fill:' + p.hair + '"/>' +
+      '<circle class="eye" cx="24.5" cy="18" r="1.6"/><circle class="eye" cx="33" cy="18" r="1.6"/>' +
+      '<path class="mouth" d="M24 23 Q28.5 26.5 33 23"/></svg>';
+  }
+  var KIOSK_SVG =
+    '<svg viewBox="0 0 120 110" aria-hidden="true" focusable="false">' +
+    '<rect class="kiosk-body" x="10" y="24" width="100" height="82" rx="4"/>' +
+    '<rect class="awning" x="4" y="6" width="112" height="20" rx="4"/>' +
+    '<rect class="stripe" x="18" y="6" width="14" height="20"/><rect class="stripe" x="46" y="6" width="14" height="20"/>' +
+    '<rect class="stripe" x="74" y="6" width="14" height="20"/><rect class="stripe" x="102" y="6" width="14" height="20"/>' +
+    '<rect class="win" x="22" y="36" width="76" height="30" rx="3"/>' +
+    '<path class="cone" d="M53 50 L67 50 L60 64 Z"/><circle class="scoop" cx="60" cy="45" r="7.5"/>' +
+    '<rect class="counter" x="14" y="66" width="92" height="8" rx="2"/></svg>';
+
+  function newGame() {
+    var rounds = [];
+    for (var i = 0; i < TOTAL; i++) rounds.push(makeRound());
+    st = { rounds: rounds, i: 0, score: 0, results: [] };
+    elResult.hidden = true;
+    elGame.hidden = false;
+    renderRound();
+  }
+
+  function renderTies() {
+    var h = '';
+    for (var i = 0; i < TOTAL; i++) {
+      var c = 'tie';
+      if (i < st.results.length) c += st.results[i] ? ' ok' : ' bad';
+      else if (i === st.i) c += ' cur';
+      h += '<span class="' + c + '"></span>';
+    }
+    elTies.innerHTML = h;
+  }
+
+  function renderScore() { elScore.innerHTML = 'Правильно: <b>' + st.score + '</b>'; }
+
+  function renderRound() {
+    var r = st.rounds[st.i];
+    st.placed = [-1, -1, -1, -1];
+    st.sel = -1;
+    st.done = false;
+    elCount.textContent = 'Завдання ' + (st.i + 1) + ' з ' + TOTAL;
+    renderScore(); renderTies();
+    elInstr.innerHTML = r.clues.map(function (c) { return '<li>' + c + '</li>'; }).join('');
+    elFb.textContent = ''; elFb.className = 'fb';
+    elNext.hidden = true; elCheck.hidden = false; elReset.hidden = true;
+    renderBoard();
+  }
+
+  function renderBoard() {
+    var h = '<div class="cell"><div class="cap">кіоск</div><div class="kiosk" role="img" aria-label="Кіоск з морозивом">' + KIOSK_SVG + '</div></div>';
+    var r = st.rounds[st.i];
+    for (var i = 0; i < 4; i++) {
+      var pi = st.placed[i], cls = 'slot', label = 'Місце: ' + WORDS[i];
+      if (st.done) cls += pi === r.answer[i] ? ' right' : ' wrong';
+      else if (st.sel >= 0 && pi < 0) cls += ' can';
+      if (pi >= 0) label += ', ' + PEOPLE[pi].n;
+      h += '<div class="cell"><div class="cap">' + WORDS[i] + '</div>' +
+        '<button type="button" class="' + cls + '" data-s="' + i + '" aria-label="' + label + '"' + (st.done ? ' disabled' : '') + '>' +
+        (pi >= 0 ? personSvg(PEOPLE[pi]) : '') + '</button></div>';
+    }
+    elQueue.innerHTML = h;
+
+    var ph = '';
+    PEOPLE.forEach(function (p, k) {
+      var used = st.placed.indexOf(k) >= 0;
+      ph += '<div class="pc' + (used ? ' gone' : '') + '"><button type="button" class="pp' + (st.sel === k ? ' sel' : '') +
+        '" data-p="' + k + '" aria-label="' + p.n + '"' + (used || st.done ? ' disabled' : '') + '>' + personSvg(p) + '</button>' +
+        '<span class="pname">' + p.n + '</span></div>';
+    });
+    elPool.innerHTML = ph;
+    elCheck.disabled = st.placed.indexOf(-1) >= 0;
+  }
+
+  elPool.addEventListener('click', function (e) {
+    var b = e.target.closest('button.pp');
+    if (!b || st.done) return;
+    var k = parseInt(b.getAttribute('data-p'), 10);
+    st.sel = st.sel === k ? -1 : k;
+    renderBoard();
+  });
+
+  elQueue.addEventListener('click', function (e) {
+    var b = e.target.closest('button.slot');
+    if (!b || st.done) return;
+    var s = parseInt(b.getAttribute('data-s'), 10);
+    if (st.placed[s] >= 0) {
+      // return to pool (or swap with selected)
+      var back = st.placed[s];
+      st.placed[s] = -1;
+      if (st.sel >= 0) { st.placed[s] = st.sel; }
+      st.sel = st.sel >= 0 ? -1 : -1;
+      if (st.placed[s] < 0) st.sel = -1;
+      void back;
+    } else if (st.sel >= 0) {
+      st.placed[s] = st.sel;
+      st.sel = -1;
+    }
+    elFb.textContent = ''; elFb.className = 'fb';
+    renderBoard();
+  });
+
+  elCheck.addEventListener('click', function () {
+    if (st.done || st.placed.indexOf(-1) >= 0) return;
+    var r = st.rounds[st.i], wrong = [];
+    for (var i = 0; i < 4; i++) if (st.placed[i] !== r.answer[i]) wrong.push(i);
+    st.done = true;
+    var ok = wrong.length === 0;
+    if (ok) st.score++;
+    st.results.push(ok);
+    renderBoard(); renderScore(); renderTies();
+    if (ok) {
+      elFb.textContent = 'Правильно! Усі стоять на своїх місцях.';
+    } else {
+      elFb.textContent = 'Не зовсім: ' + wrong.length + ' не на своєму місці. Правильний порядок: ' +
+        r.answer.map(function (a) { return PEOPLE[a].n; }).join(', ') + '.';
+    }
+    elFb.className = 'fb ' + (ok ? 'ok' : 'bad');
+    elCheck.hidden = true;
+    elNext.textContent = st.i === TOTAL - 1 ? 'Результат' : 'Далі';
+    elNext.hidden = false;
+    elNext.focus();
+  });
+
+  elNext.addEventListener('click', function () {
+    st.i++;
+    if (st.i >= TOTAL) { showResult(); return; }
+    renderRound();
+  });
+
+  function showResult() {
+    var msg;
+    if (st.score === TOTAL) msg = 'Усі черги розставлено правильно. Молодець!';
+    else if (st.score >= 4) msg = 'Дуже добре. Спробуй ще раз, щоб не було помилок.';
+    else if (st.score >= 2) msg = 'Непогано. Пройди ще раз і уважно читай інструкцію.';
+    else msg = 'Потрібно ще потренуватися. Читай підказки по одній і ставай від кіоска.';
+    elResult.innerHTML = '<div class="res"><p class="eyebrow">Твій результат</p>' +
+      '<p class="big">' + st.score + ' з ' + TOTAL + '</p><p class="msg">' + msg + '</p>' +
+      '<button type="button" class="next" id="again">Пройти ще раз</button></div>';
+    elGame.hidden = true;
+    elResult.hidden = false;
+    elResult.focus();
+  }
+
+  elResult.addEventListener('click', function (e) {
+    if (e.target.closest('#again')) newGame();
+  });
+
+  newGame();
+})();
+</script>
+</body></html>
